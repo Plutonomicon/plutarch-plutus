@@ -3,6 +3,7 @@ module Plutarch.Test.Suite.PlutarchLedgerApi.V3.Value (
 ) where
 
 import Plutarch.Builtin.Value (PBuiltinValue)
+import Plutarch.Internal.Term (Config (NoTracing))
 import Plutarch.LedgerApi.V3 (PCurrencySymbol, PMintValue, PTokenName)
 import Plutarch.LedgerApi.V3.Value (
   pdeleteAmount,
@@ -25,7 +26,7 @@ import Plutarch.LedgerApi.Value (
  )
 import Plutarch.Prelude (
   PAsData,
-  PBool (PTrue),
+  PBool (PFalse, PTrue),
   PInteger,
   S,
   Term,
@@ -43,6 +44,7 @@ import Plutarch.Prelude (
   (#$),
   (#==),
  )
+import Plutarch.Test.Unit (TermResult (Evaluated, FailedToCompile, FailedToEvaluate), evalTermResult)
 import Plutarch.Test.Utils (precompileTerm)
 import Plutarch.Unsafe (punsafeCoerce)
 import PlutusCore.Value qualified as PlutusCore
@@ -54,6 +56,8 @@ import Test.QuickCheck (
   arbitrary,
   forAllShrinkShow,
   shrink,
+  (===),
+  (==>),
  )
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.QuickCheck (testProperty)
@@ -63,7 +67,7 @@ tests =
   testGroup
     "PBuiltinValue"
     [ testProperty "PMintValues convert to PBuiltinValues without error" propMintToBuiltin
-    , testProperty "PBuiltinValues convert to PSortedValues without error" propBuiltinToSorted
+    , testProperty "PBuiltinValues convert to PSortedValues iff their Ada entry is well-formed" propBuiltinToSorted
     , testProperty "pemptyBuiltinValue does not contain anything" propEmptyNoContents
     , testProperty "psingletonBuiltinValue contains the stated amount" propSingletonContents
     , testProperty "preplaceAmountPositive replaces correctly" propReplacePositive
@@ -72,13 +76,15 @@ tests =
     , testProperty "plovelaceValueOf = pvalueOf padaSymbol padaTokenName" propLovelaceValueOf
     , testProperty "ptoLedgerValue works correctly" propToLedgerValue
     , testProperty "ptoMintValue works correctly" propToMintValue
+    , testProperty "ptoLedgerValue fails on a malformed Ada entry" propToLedgerValueMalformed
+    , testProperty "ptoMintValue rejects non-Ada tokens under the Ada symbol" propToMintValueAdaSymbol
     ]
 
 -- Properties
 
 propToMintValue :: Property
 propToMintValue = forAllShrinkShow arbitrary shrink show $ \(v, coin) ->
-  plift (precompileTerm (plam go) # pconstant v # pconstant coin)
+  plift (precompileTerm (plam go) # pconstant (dropMalformedAdaTokens v) # pconstant coin)
   where
     go ::
       forall (s :: S).
@@ -91,7 +97,7 @@ propToMintValue = forAllShrinkShow arbitrary shrink show $ \(v, coin) ->
 
 propToLedgerValue :: Property
 propToLedgerValue = forAllShrinkShow arbitrary shrink show $ \(v, coin) ->
-  plift (precompileTerm (plam go) # pconstant v # pconstant coin)
+  plift (precompileTerm (plam go) # pconstant (dropMalformedAdaTokens v) # pconstant coin)
   where
     go ::
       forall (s :: S).
@@ -189,9 +195,39 @@ propMintToBuiltin = forAllShrinkShow arbitrary shrink show $ \(mv :: PLA.MintVal
       Term s PBool
     go mv = plet (pfromMintValue mv) $ \_ -> pcon PTrue
 
+propToLedgerValueMalformed :: Property
+propToLedgerValueMalformed = forAllShrinkShow arbitrary shrink show $ \(v :: PlutusCore.Value, tn :: PLA.TokenName) ->
+  tn /= PLA.adaToken ==> not (evaluatesWithoutError $ go (pconstant v) (pconstant tn))
+  where
+    go ::
+      forall (s :: S).
+      Term s PBuiltinValue ->
+      Term s PTokenName ->
+      Term s PBool
+    go v tn =
+      ptoLedgerValue
+        (preplaceAmountPositive # padaSymbol # padaToken # pone #$ preplaceAmountPositive # padaSymbol # tn # pone # v)
+        (pcon PTrue)
+        (plam $ const (pcon PTrue))
+
+propToMintValueAdaSymbol :: Property
+propToMintValueAdaSymbol = forAllShrinkShow arbitrary shrink show $ \(v :: PlutusCore.Value, tn :: PLA.TokenName) ->
+  tn /= PLA.adaToken ==> plift (precompileTerm (plam go) # pconstant v # pconstant tn)
+  where
+    go ::
+      forall (s :: S).
+      Term s PBuiltinValue ->
+      Term s PTokenName ->
+      Term s PBool
+    go v tn =
+      ptoMintValue
+        (pdeleteAmount # padaSymbol # padaToken #$ preplaceAmountPositive # padaSymbol # tn # pone # v)
+        (pcon PTrue)
+        (plam $ const (pcon PFalse))
+
 propBuiltinToSorted :: Property
 propBuiltinToSorted = forAllShrinkShow arbitrary shrink show $ \(v :: PlutusCore.Value) ->
-  plift (precompileTerm (plam go) # pconstant v)
+  evaluatesWithoutError (go $ pconstant v) === isAdaEntryWellFormed v
   where
     go ::
       forall (s :: S).
@@ -200,3 +236,29 @@ propBuiltinToSorted = forAllShrinkShow arbitrary shrink show $ \(v :: PlutusCore
     go v = plet (pfromData . ptoSortedValue $ v) $ \sv ->
       plet (ppromoteToSortedValue # pforgetSorted sv) $ \_ ->
         pcon PTrue
+
+-- Helpers
+
+-- Whether the term evaluates without error.
+evaluatesWithoutError :: (forall (s :: S). Term s PBool) -> Bool
+evaluatesWithoutError term = case evalTermResult NoTracing term of
+  FailedToCompile err -> error $ "Failed to compile: " <> show err
+  FailedToEvaluate _ _ -> False
+  Evaluated _ _ -> True
+
+-- Whether the given entry is not a non-Ada token under the Ada currency symbol.
+isWellFormedEntry :: (PlutusCore.K, PlutusCore.K, PlutusCore.Quantity) -> Bool
+isWellFormedEntry (cs, tn, _) = PlutusCore.unK cs /= "" || PlutusCore.unK tn == ""
+
+-- Whether every token under the Ada currency symbol is the Ada token.
+isAdaEntryWellFormed :: PlutusCore.Value -> Bool
+isAdaEntryWellFormed = all isWellFormedEntry . PlutusCore.toFlatList
+
+-- Removes all tokens other than the Ada token from under the Ada currency
+-- symbol.
+dropMalformedAdaTokens :: PlutusCore.Value -> PlutusCore.Value
+dropMalformedAdaTokens v =
+  foldr
+    (\(cs, tn, _) -> PlutusCore.deleteCoin (PlutusCore.unK cs) (PlutusCore.unK tn))
+    v
+    (filter (not . isWellFormedEntry) $ PlutusCore.toFlatList v)
