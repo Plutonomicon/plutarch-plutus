@@ -59,6 +59,7 @@ module Plutarch.LedgerApi.Value (
   phasZeroTokenQuantities,
   phasAdaEntry,
   phasZeroAdaEntry,
+  pisAdaEntryWellFormed,
 
   -- ** Misc (internal use)
   pinsertAdaEntry,
@@ -134,6 +135,9 @@ deriving via
 Duplicate currency symbols or duplicate token names within the same
 token map are not allowed (since wip).
 
+If an Ada entry (i.e. an entry under the Ada currency symbol) is present, its
+token map contains exactly one entry, under the Ada token name (since wip).
+
 Compared to 'PRawValue', this type provides stronger guarantees, though
 'PSortedValue's may still contain entries with zero token quantities.
 
@@ -201,7 +205,8 @@ instance PTryFrom PData (PAsData PSortedValue) where
     pure (pdata unwrapped, ())
 
 {- | Checks that we have a valid 'PSortedValue'. The underlying map must be
-sorted and contain no empty token maps.
+sorted, contain no empty token maps, and have a well-formed Ada entry, if any
+(see 'pisAdaEntryWellFormed').
 
 @since 3.6.0
 -}
@@ -360,6 +365,9 @@ pemptySortedValue = punsafeDowncast AssocMap.pempty
 {- | Construct a singleton 'PSortedValue' containing only the given quantity of
 the given currency.
 
+Fails if the currency symbol is the Ada symbol, but the token name is not the
+Ada token name (since wip).
+
 @since 3.5.0
 -}
 psingletonSortedValue ::
@@ -368,10 +376,13 @@ psingletonSortedValue ::
 psingletonSortedValue =
   phoistAcyclic $
     plam $ \symbol token amount ->
-      punsafeDowncast $
+      passertAdaEntryWellFormed . punsafeDowncast $
         AssocMap.psingleton # symbol #$ AssocMap.psingleton # token # amount
 
 {- | Like 'psingletonSortedValue', but accepts data-encoded arguments.
+
+Fails if the currency symbol is the Ada symbol, but the token name is not the
+Ada token name (since wip).
 
 @since 3.5.0
 -}
@@ -387,7 +398,7 @@ psingletonSortedValueData ::
 psingletonSortedValueData =
   phoistAcyclic $
     plam $ \symbol token amount ->
-      punsafeDowncast $
+      passertAdaEntryWellFormed . punsafeDowncast $
         AssocMap.psingletonData
           # symbol
           # pdata (AssocMap.psingletonData # token # amount)
@@ -439,8 +450,9 @@ psingletonLedgerValueData =
 
 {- | Attempt to promote a 'PRawValue' to 'PSortedValue'.
 
-The conversion succeeds only if the input Value is already sorted and does not
-contain empty token maps. Otherwise, the function fails with an error.
+The conversion succeeds only if the input Value is already sorted, does not
+contain empty token maps, and has a well-formed Ada entry, if any (see
+'pisAdaEntryWellFormed'). Otherwise, the function fails with an error.
 
 @since 3.6.0
 -}
@@ -457,9 +469,10 @@ ppromoteToSortedValue = phoistAcyclic $
           # pto value
       )
       (ptraceInfoError "Abnormal Value")
-      ( punsafeDowncast
+      ( passertAdaEntryWellFormed . punsafeDowncast $
           -- punsafeCoerce since we know that the token maps are sorted at this point
-          (AssocMap.ppromoteToSortedMap #$ punsafeCoerce $ pto value)
+          AssocMap.ppromoteToSortedMap #$ punsafeCoerce $
+            pto value
       )
 
 {- | Safely demote a 'PSortedValue' to a 'PRawValue'.
@@ -693,11 +706,48 @@ phasZeroAdaEntry =
           (cs #== padaSymbolData)
             #&& (tokenMap #== pdata (AssocMap.psingleton # padaToken # 0))
 
+{- | Check that the Ada entry of the given 'PSortedValue', if present, is
+well-formed: its token map must contain exactly one entry, under the Ada token
+name. Returns 'PTrue' if there is no Ada entry.
+
+As the Ada symbol is the smallest possible currency symbol, only the first entry
+of the (sorted) Value is inspected.
+
+@since wip
+-}
+pisAdaEntryWellFormed :: forall (s :: S). Term s (PSortedValue :--> PBool)
+pisAdaEntryWellFormed =
+  phoistAcyclic $
+    plam $ \value ->
+      pmatch (pto $ pto $ pto value) $ \case
+        PNil -> pcon PTrue
+        PCons x _ ->
+          pmatch x $ \(PBuiltinPair cs tokenMap) ->
+            pif
+              (cs #== padaSymbolData)
+              ( pmatch (pto $ pto $ pfromData tokenMap) $ \case
+                  PNil -> pcon PFalse
+                  PCons t ts ->
+                    pmatch t $ \(PBuiltinPair tn _) ->
+                      (pfromData tn #== padaToken) #&& (pnull # ts)
+              )
+              (pcon PTrue)
+
 ----------------------------------------------------------------------
 -- Helpers
 
 zeroData :: forall (s :: S). Term s (PAsData PInteger)
 zeroData = pdata 0
+
+-- Fails if the Ada entry of the given 'PSortedValue' is malformed (see
+-- 'pisAdaEntryWellFormed'), otherwise returns it unchanged.
+passertAdaEntryWellFormed :: forall (s :: S). Term s PSortedValue -> Term s PSortedValue
+passertAdaEntryWellFormed value' =
+  plet value' $ \value ->
+    pif
+      (pisAdaEntryWellFormed # value)
+      value
+      (ptraceInfoError "Malformed Ada entry")
 
 -- Applies a function to every amount in the map.
 pmapAmounts :: forall (s :: S). Term s ((PInteger :--> PInteger) :--> PRawValue :--> PRawValue)

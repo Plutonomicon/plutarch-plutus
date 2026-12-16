@@ -6,6 +6,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Added
+
+- `pisAdaEntryWellFormed`, checking that the ADA entry of a `PSortedValue`, if
+  present, contains only the ADA token name.
+
+### Changed
+
+- `PSortedValue` now guarantees that its ADA entry, if present, contains only
+  the ADA token name. `ppromoteToSortedValue`, `psingletonSortedValue` and
+  `psingletonSortedValueData` fail on a malformed ADA entry, such as a non-ADA
+  token name under the ADA currency symbol. Previously, such Values were
+  accepted, causing `plovelaceValueOf`, `pisAdaOnlyValue` and `phasAdaEntry` to
+  return incorrect results.
+- `Plutarch.LedgerApi.V3.Value.ptoSortedValue` and
+  `Plutarch.LedgerApi.V3.Value.ptoLedgerValue` now fail on a malformed ADA
+  entry, as a `PBuiltinValue` may contain non-ADA token names under the ADA
+  currency symbol.
+- `Plutarch.LedgerApi.V3.Value.ptoMintValue` now treats any entry under the
+  ADA currency symbol as an ADA entry. Previously, a `PBuiltinValue` containing
+  only non-ADA token names under the ADA currency symbol was accepted as a
+  `PMintValue`.
+
 ## 3.8.0 -- 22/10/2026
 
 ### Added

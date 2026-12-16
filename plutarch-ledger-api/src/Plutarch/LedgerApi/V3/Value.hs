@@ -36,9 +36,10 @@ Any deviation from this will cause the builtin to error. Thus, of all the
 
 To make matters worse, the inverse @ValueData@ builtin does not guarantee
 that an arbitrary 'PBuiltinValue' will satisfy the structural requirements of
-a 'PMintValue', as it may contain an Ada entry. Thus, if \'converting back\'
-is required, we can only guarantee a @PSortedValue@. Any other conversion is
-technically speaking unsafe and may error. Worse still, there is no
+a 'PMintValue', as it may contain an Ada entry, or even of a @PSortedValue@,
+as it may contain tokens other than the Ada token under the Ada currency
+symbol. Thus, if \'converting back\' is required, any conversion is
+technically speaking unsafe and may fail. Worse still, there is no
 straightforward way to verify what kind of \'inner\' or \'outer\' keys a
 'PBuiltinValue' contains without converting it first!
 
@@ -95,7 +96,9 @@ import Plutarch.LedgerApi.Value (
   PLedgerValue,
   PRawValue,
   PSortedValue,
+  phasAdaEntry,
   pinsertAdaEntry,
+  pisAdaEntryWellFormed,
  )
 import Plutarch.LedgerApi.Value.CurrencySymbol (PCurrencySymbol)
 import Plutarch.LedgerApi.Value.TokenName (PTokenName)
@@ -121,6 +124,7 @@ import Plutarch.Prelude (
   pmatch,
   pnegate,
   pto,
+  ptraceInfoError,
   pupcast,
   (#),
   (#$),
@@ -201,6 +205,10 @@ punsafeFromSortedValue x = punValueData # pforgetData x
 {- | Convert a 'PBuiltinValue' into the @Data@ representation of a
 'PSortedValue'. This is done via a builtin (thus efficient), and is safe.
 
+As a 'PBuiltinValue' may contain tokens other than the Ada token under the Ada
+currency symbol, this checks that the Ada entry, if present, is well-formed
+(see 'pisAdaEntryWellFormed'), and fails otherwise (since wip).
+
 If you need to convert to something less specific, use 'pupcast'.
 
 @since 3.7.0
@@ -208,11 +216,18 @@ If you need to convert to something less specific, use 'pupcast'.
 ptoSortedValue ::
   forall (s :: S).
   Term s PBuiltinValue -> Term s (PAsData PSortedValue)
-ptoSortedValue v = punsafeCoerce $ pvalueData # v
+ptoSortedValue v =
+  plet (punsafeCoerce $ pvalueData # v) $ \sv ->
+    pif
+      (pisAdaEntryWellFormed # pfromData sv)
+      sv
+      (ptraceInfoError "Malformed Ada entry")
 
 {- | Checks for an Ada entry in the input 'PBuiltinValue'. If none is found,
 produce the second argument; otherwise, convert the 'PBuiltinValue' into a
 'PAsData' 'PLedgerValue' and call the third argument with it.
+
+Fails if the Ada entry is malformed (see 'ptoSortedValue') (since wip).
 
 @since 3.7.0
 -}
@@ -223,7 +238,7 @@ ptoLedgerValue ::
   Term s (PAsData PLedgerValue :--> r) ->
   Term s r
 ptoLedgerValue v whenInvalid whenValid =
-  pif (plovelaceValueOf # v #== 0) whenInvalid (whenValid # punsafeCoerce (pvalueData # v))
+  pif (plovelaceValueOf # v #== 0) whenInvalid (whenValid # punsafeCoerce (ptoSortedValue v))
 
 {- | As 'ptoLedgerValue', but \'fills in\' a zero ADA entry if one is missing.
 This is a costly operation, as it must be done /after/ conversion. Use with
@@ -241,6 +256,9 @@ ptoLedgerValue' v = punsafeCoerce $ pinsertAdaEntry # (pfromData . ptoSortedValu
 and the third argument is called with a 'PAsData' 'PMintValue' instead when
 appropriate.
 
+Any entry under the Ada currency symbol (even one without the Ada token)
+counts as an Ada entry here (since wip).
+
 @since 3.7.0
 -}
 ptoMintValue ::
@@ -250,7 +268,11 @@ ptoMintValue ::
   Term s (PAsData PMintValue :--> r) ->
   Term s r
 ptoMintValue v whenInvalid whenValid =
-  pif (plovelaceValueOf # v #== 0) (whenValid # punsafeCoerce (pvalueData # v)) whenInvalid
+  plet (pvalueData # v) $ \vData ->
+    pif
+      (phasAdaEntry #$ pfromData $ punsafeCoerce @(PAsData PSortedValue) vData)
+      whenInvalid
+      (whenValid # punsafeCoerce vData)
 
 {- | Convert a 'PBuiltinValue' into a 'PAsData' 'PLedgerValue' without checking
 anything. Only use this if you are certain that the 'PBuiltinValue' does not

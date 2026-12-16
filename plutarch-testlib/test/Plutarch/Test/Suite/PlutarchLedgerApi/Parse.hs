@@ -119,6 +119,12 @@ tests =
             , testEvalFail
                 "fails if Value contains duplicate token names within the same token map"
                 (pparseData @PSortedValue $ pforgetData $ pdata valueWithDuplicateTokens)
+            , testEvalFail
+                "fails if ADA entry has a non-ADA token name"
+                (pparseData @PSortedValue $ pforgetData $ pdata adaEntryWithNonAdaToken)
+            , testEvalFail
+                "fails if ADA entry has extra tokens"
+                (pparseData @PSortedValue $ pforgetData $ pdata adaEntryWithExtraToken)
             ]
         , testGroup
             "PLedgerValue"
@@ -139,6 +145,12 @@ tests =
                       pdata $
                         Value.psingletonSortedValue # csFixture # tnFixture # 1
                 )
+            , testEvalFail
+                "fails if ADA entry has a non-ADA token name"
+                (pparseData @PLedgerValue $ pforgetData $ pdata adaEntryWithNonAdaToken)
+            , testEvalFail
+                "fails if ADA entry has extra tokens"
+                (pparseData @PLedgerValue $ pforgetData $ pdata adaEntryWithExtraToken)
             ]
         , testGroup
             "PMintValue"
@@ -262,4 +274,22 @@ valueWithDuplicateTokens =
       # AssocMap.punsortedMapFromFoldable @PTokenName @PInteger @[]
         [ (tnFixture, 1)
         , (tnFixture, 1)
+        ]
+
+adaEntryWithNonAdaToken :: forall (s :: S). Term s PRawValue
+adaEntryWithNonAdaToken =
+  punsafeDowncast $
+    AssocMap.psingleton
+      # Value.padaSymbol
+      # AssocMap.punsortedMapFromFoldable @PTokenName @PInteger @[]
+        [(tnFixture, 1000000)]
+
+adaEntryWithExtraToken :: forall (s :: S). Term s PRawValue
+adaEntryWithExtraToken =
+  punsafeDowncast $
+    AssocMap.psingleton
+      # Value.padaSymbol
+      # AssocMap.punsortedMapFromFoldable @PTokenName @PInteger @[]
+        [ (Value.padaToken, 5)
+        , (tnFixture, 100)
         ]
