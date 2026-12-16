@@ -28,14 +28,14 @@ Please include as many details as needed to clearly qualify the issue:
 ### Processing Vulnerability
 
 1. **Acknowledgment**: The team acknowledges the receipt of your report
-   within 3 business days by commenting on the issue reporting it or replying to email.
+   as soon as possible by commenting on the issue reporting it or replying to email.
 
-2. **Validation**: The team investigates the issue and either _reject_ or _validate_ the
+2. **Validation**: The team investigates the issue and either _rejects_ or _validates_ the
    reported vulnerability.
 
    a. **Rejection**: If the team rejects the report, detailed explanations will be provided by email or commenting on the relevant issue and the latter will be made public and closed as `Won't fix`.
 
-   b. **Acceptance**: If the team accepts the report, a CVE identifier will be requested through GitHub and a [private fork](https://docs.github.com/en/code-security/security-advisories/working-with-repository-security-advisories/collaborating-in-a-temporary-private-fork-to-resolve-a-repository-security-vulnerability) opened to work on a fix to the issue
+   b. **Acceptance**: If the team accepts the report, a CVE identifier will be requested through GitHub and a [private fork](https://docs.github.com/en/code-security/security-advisories/working-with-repository-security-advisories/collaborating-in-a-temporary-private-fork-to-resolve-a-repository-security-vulnerability) opened to work on a fix to the issue.
 
 3. **Resolution**: The team works to resolve the vulnerability in a
    timely manner. The timeline for resolution will depend on the
@@ -49,16 +49,16 @@ Please include as many details as needed to clearly qualify the issue:
 
 5. **Fixing Issue**: The team agrees on the fix, the announcement, and the release schedule with the reporter. If the reporter is not responsive in a reasonable time frame this should not block the team from moving to the next steps particularly in the face of a high impact or high severity issue.
 
-   a. **Mitigation**: Depending on the severity and criticality of the issue, the team can decide to disclose the issue publicly in the absence of a fix _if and only if_ a clear, simple, and effective mitigation plan is defined. This _must_ include instructions for users and operators of the software, and a time horizon at which the issue will be properly fixed (eg. version number).
+   a. **Mitigation**: Depending on the severity and criticality of the issue, the team can decide to disclose the issue publicly in the absence of a fix _if and only if_ a clear, simple, and effective mitigation plan is defined. This _must_ include instructions for users and operators of the software, and a time horizon at which the issue will be properly fixed (e.g. version number).
 
    b. **Fix**: When a fix is available and approved, it should be merged and made available as quickly as possible:
    - All commits to the private repository are squashed into a single commit whose description _should not_ make any reference that it relates to a security vulnerability
    - A new Pull Request is created with this single commit
-   - This PR's review and merging is expedited as all the work as already been done
+   - This PR's review and merging is expedited as all the work has already been done
 
-6. **Release**: The team creates and publish a release that includes the fix
+6. **Release**: The team creates and publishes a release that includes the fix.
 
-7. **Announcement**: Concomitant to the release announcement, the team announces the security vulnerability by making the GitHub issue public. This is the first point that any information regarding the vulnerability is made public.
+7. **Announcement**: Along with the release announcement, the team announces the security vulnerability by making the GitHub security advisory public. Unless the issue was disclosed earlier as part of a mitigation (see 5a), this is the first point that any information regarding the vulnerability is made public.
 
    a. **Credit**: The team publicly acknowledges the contributions of the
    reporter once the vulnerability is resolved, subject to the
@@ -83,11 +83,12 @@ practices, which include:
 ## Legal Protections
 
 We will not pursue legal action against individuals who
-report security vulnerabilities to us.
+report security vulnerabilities to us, provided they do not exploit
+them against real users, funds or systems.
 
 ## Contact Information
 
-To report a security vulnerability, please use the [security advisory form on GitHub](https://github.com/Plutonomicon/plutarch-plutus/security/advisories/new). Should you experience any issues reporting via GitHub or have other questions, please contact [email with mailto: link).
+To report a security vulnerability, please use the [security advisory form on GitHub](https://github.com/Plutonomicon/plutarch-plutus/security/advisories/new). Should you experience any issues reporting via GitHub or have other questions, please contact <info@mlabs.city>.
 
 ## Conclusion
 
